@@ -1,5 +1,5 @@
 // #include "glibconfig.h"
-#include "gtk/gtkcssprovider.h"
+#include <gtk/gtkcssprovider.h>
 #include <libnotify/notification.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -15,6 +15,7 @@
 #include <time.h>
 #include <unistd.h>
 
+GtkWidget *taskinput;
 int DEF_THEME;
 int THEME;
 ma_engine ENGINE;
@@ -25,15 +26,18 @@ char *T3 = "resources/styles/light.css";
 GtkCssProvider *CSS;
 GtkWidget *window;
 
+typedef struct {
+  int id;
+  GtkWidget *mbtn;
+} MOSAIC_BTN;
+
 int show(char *css) {
   gtk_css_provider_load_from_data(CSS, css, -1, NULL);
-
   gtk_style_context_add_provider_for_screen(
       gdk_screen_get_default(), GTK_STYLE_PROVIDER(CSS),
       GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
   return 0;
 }
-
 void noti_helper(char title[], char body[], char icon[]) {
   NotifyNotification *n = notify_notification_new(title, body, NULL);
   GError *err = NULL;
@@ -41,6 +45,10 @@ void noti_helper(char title[], char body[], char icon[]) {
   notify_notification_set_icon_from_pixbuf(n, icn);
   notify_notification_show(n, NULL);
   g_object_unref(n);
+}
+
+void deltask(GtkWidget *btn, gpointer *mosaic_btn_id) {
+  gtk_widget_hide(gtk_widget_get_parent(btn));
 }
 
 int load_theme(int theme) {
@@ -129,8 +137,9 @@ int main(int argc, char **argv) {
   fseek(taskfile, 0, SEEK_END);
   long size = ftell(taskfile);
   rewind(taskfile);
-  char taskbuf[size++];
-  fread(taskbuf, 1, size, taskfile);
+  char taskbuf[size + 1];
+  size_t n1 = fread(taskbuf, 1, size, taskfile);
+  taskbuf[n1] = '\0';
   cJSON *taskjson = cJSON_Parse(taskbuf);
   cJSON *tasks = cJSON_GetObjectItemCaseSensitive(taskjson, "tasks");
   cJSON *item = NULL;
@@ -138,18 +147,22 @@ int main(int argc, char **argv) {
   load_theme(THEME);
   window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
   GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+  int i = 0;
   cJSON_ArrayForEach(item, tasks) {
     cJSON *title = cJSON_GetObjectItemCaseSensitive(item, "title");
     if (cJSON_IsString(title)) {
+      i += 1;
       GtkWidget *btn = gtk_button_new_with_label(title->valuestring);
       GtkWidget *donebtn = gtk_button_new_from_icon_name("pan-down-symbolic",
                                                          GTK_ICON_SIZE_BUTTON);
       GtkWidget *box1 = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 2);
-      gtk_box_pack_end(GTK_BOX(box1), btn, FALSE, FALSE, 0);
-      gtk_box_pack_end(GTK_BOX(box1), donebtn, FALSE, FALSE, 0);
-      gtk_box_pack_end(GTK_BOX(box), box1, FALSE, FALSE, 0);
+      gtk_box_pack_start(GTK_BOX(box1), btn, FALSE, FALSE, 0);
+      gtk_box_pack_start(GTK_BOX(box1), donebtn, FALSE, FALSE, 0);
+      gtk_box_pack_start(GTK_BOX(box), box1, FALSE, FALSE, 0);
+      g_signal_connect(btn, "clicked", G_CALLBACK(deltask), &i);
     }
   }
+  taskinput = gtk_entry_new();
   gtk_container_add(GTK_CONTAINER(window), box);
   gtk_window_set_title(GTK_WINDOW(window), "Mosaic Tasks");
   g_signal_connect(window, "destroy", G_CALLBACK(gtk_main_quit), NULL);
